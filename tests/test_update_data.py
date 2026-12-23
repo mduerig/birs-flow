@@ -1,8 +1,10 @@
 import unittest
 from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from scripts.update_data import build_records, fetch_year
+from scripts.update_data import build_records, fetch_year, write_bundle
 
 
 class UpdateDataTests(unittest.TestCase):
@@ -42,6 +44,20 @@ class UpdateDataTests(unittest.TestCase):
 
         self.assertEqual(days, ["01-01"])
         self.assertEqual(values, [2.5])
+
+    def test_write_bundle_only_updates_generated_date_when_records_change(self):
+        records = [{"date": "2024-01-01", "value": 2.5}]
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "flow-data.js"
+            with patch("scripts.update_data.OUTPUT", output):
+                self.assertTrue(write_bundle(records, date(2024, 1, 2)))
+                original = output.read_text(encoding="utf-8")
+                self.assertFalse(write_bundle(records, date(2024, 1, 3)))
+                self.assertEqual(output.read_text(encoding="utf-8"), original)
+
+                changed_records = [{"date": "2024-01-01", "value": 3.5}]
+                self.assertTrue(write_bundle(changed_records, date(2024, 1, 3)))
+                self.assertIn('"generatedAt": "2024-01-03"', output.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

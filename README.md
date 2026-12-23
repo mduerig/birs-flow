@@ -24,7 +24,13 @@ The committed `flow-data.js` file contains the flow history so the page runs as 
 python3 scripts/update_data.py
 ```
 
-Review the updated `flow-data.js`, then commit and push it with the page. GitHub Pages can serve the files directly from the repository root. The refresh script is kept separate and dependency-free so a future GitHub Actions workflow can run the same command; no workflow automation is configured.
+Review the updated `flow-data.js`, then commit and push it with the page. GitHub Pages can serve the files directly from the repository root. If FOEN's readings have not changed, the script leaves the bundle untouched.
+
+## Automatic updates on GitHub Pages
+
+The `Update flow data` GitHub Actions workflow checks FOEN daily at 12:17 UTC. When the data changes, it commits the refreshed bundle to `main`; it also publishes the static site to GitHub Pages. To run it immediately, use **Actions → Update flow data → Run workflow**.
+
+For the workflow to publish the site, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. The workflow publishes only the site files and does not expose the updater script or repository contents as website pages.
 
 FOEN's annual comparison feed provides 365 daily values per year. The bundle maps those calendar-day values onto their year and leaves 29 February empty in leap years. The current year's series includes values only through the latest daily mean available in the feed.
 
