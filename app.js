@@ -7,7 +7,7 @@
   const chart = document.getElementById("flow-chart");
   const tooltip = document.getElementById("chart-tooltip");
   const data = window.FLOW_DATA;
-  const margin = { top: 16, right: 22, bottom: 40, left: 54 };
+  const margin = { top: 16, right: 150, bottom: 40, left: 54 };
   const chartWidth = 1100;
   const chartHeight = 430;
   const plotWidth = chartWidth - margin.left - margin.right;
@@ -26,6 +26,36 @@
     return node;
   }
 
+  function calculatePeriodStats(entries) {
+    const validEntries = entries.filter((entry) => Number.isFinite(entry.value));
+    const sortedValues = validEntries.map((entry) => entry.value).sort((a, b) => a - b);
+    const percentile = (fraction) => {
+      if (!sortedValues.length) return null;
+      const position = (sortedValues.length - 1) * fraction;
+      const lower = Math.floor(position);
+      const upper = Math.ceil(position);
+      return sortedValues[lower] + (sortedValues[upper] - sortedValues[lower]) * (position - lower);
+    };
+
+    return {
+      sortedValues,
+      validCount: validEntries.length,
+      surfableDays: validEntries.filter((entry) => entry.value >= MIN_SURFABLE && entry.value <= MAX_SURFABLE).length,
+      highEntry: validEntries.reduce(
+        (maximum, entry) => !maximum || entry.value > maximum.value ? entry : maximum,
+        null
+      ),
+      mean: sortedValues.length
+        ? sortedValues.reduce((total, value) => total + value, 0) / sortedValues.length
+        : null,
+      median: percentile(0.5),
+      p5: percentile(0.05),
+      p20: percentile(0.2),
+      p80: percentile(0.8),
+      p95: percentile(0.95)
+    };
+  }
+
   function updateView() {
     document.querySelectorAll("[data-range]").forEach((button) => {
       const selected = button.dataset.range === activeRange;
@@ -33,8 +63,9 @@
       button.setAttribute("aria-pressed", String(selected));
     });
 
-    renderChart();
-    renderSummary();
+    const statistics = calculatePeriodStats(visibleData);
+    renderChart(statistics);
+    renderSummary(statistics);
     const dateFormat = { day: "numeric", month: "short", year: "numeric" };
     document.getElementById("chart-date-range").textContent =
       `${formatDate(visibleData[0].date, dateFormat)} — ${formatDate(visibleData[visibleData.length - 1].date, dateFormat)}`;
@@ -63,52 +94,26 @@
     updateView();
   }
 
-  function renderSummary() {
+  function renderSummary(statistics) {
     const latest = data[data.length - 1];
-    const validValues = visibleData.filter((entry) => Number.isFinite(entry.value));
-    const sortedValues = validValues.map((entry) => entry.value).sort((a, b) => a - b);
-    const surfable = validValues.filter((entry) => entry.value >= MIN_SURFABLE && entry.value <= MAX_SURFABLE).length;
-    const highEntry = validValues.reduce(
-      (maximum, entry) => !maximum || entry.value > maximum.value ? entry : maximum,
-      null
-    );
     const isInRange = latest.value >= MIN_SURFABLE && latest.value <= MAX_SURFABLE;
-    const percentile = (fraction) => {
-      if (!sortedValues.length) return null;
-      const position = (sortedValues.length - 1) * fraction;
-      const lower = Math.floor(position);
-      const upper = Math.ceil(position);
-      return sortedValues[lower] + (sortedValues[upper] - sortedValues[lower]) * (position - lower);
-    };
-    const mean = sortedValues.length
-      ? sortedValues.reduce((total, value) => total + value, 0) / sortedValues.length
-      : null;
-    const setStatistic = (id, value) => {
-      document.getElementById(id).textContent = Number.isFinite(value) ? value.toFixed(1) : "—";
-    };
 
     document.getElementById("latest-flow").textContent = Number.isFinite(latest.value) ? latest.value.toFixed(1) : "—";
     document.getElementById("latest-context").textContent =
       `${formatDate(latest.date, { day: "numeric", month: "short", year: "numeric" })} · ${isInRange ? "within surfable range" : latest.value < MIN_SURFABLE ? "below surfable range" : "above surfable range"}`;
-    document.getElementById("surfable-days").textContent = surfable.toLocaleString("en-GB");
-    document.getElementById("period-high").textContent = highEntry ? highEntry.value.toFixed(1) : "—";
-    document.getElementById("period-high-date").textContent = highEntry
-      ? formatDate(highEntry.date, { day: "numeric", month: "short", year: "numeric" })
+    document.getElementById("surfable-days").textContent = statistics.surfableDays.toLocaleString("en-GB");
+    document.getElementById("period-high").textContent = statistics.highEntry ? statistics.highEntry.value.toFixed(1) : "—";
+    document.getElementById("period-high-date").textContent = statistics.highEntry
+      ? formatDate(statistics.highEntry.date, { day: "numeric", month: "short", year: "numeric" })
       : "No data";
-    document.getElementById("surfable-period").textContent = `days in selected period · ${validValues.length.toLocaleString("en-GB")} total`;
-    setStatistic("period-mean", mean);
-    setStatistic("period-median", percentile(0.5));
-    setStatistic("period-p5", percentile(0.05));
-    setStatistic("period-p20", percentile(0.2));
-    setStatistic("period-p80", percentile(0.8));
-    setStatistic("period-p95", percentile(0.95));
+    document.getElementById("surfable-period").textContent = `days in selected period · ${statistics.validCount.toLocaleString("en-GB")} total`;
   }
 
-  function renderChart() {
+  function renderChart(statistics) {
     chart.replaceChildren();
     if (!visibleData.length) return;
 
-    const values = visibleData.map((entry) => entry.value).filter(Number.isFinite);
+    const values = statistics.sortedValues;
     const maximum = Math.max(175, Math.ceil(Math.max(...values) / 50) * 50);
     const y = (value) => margin.top + (maximum - value) / maximum * plotHeight;
     const x = (index) => margin.left + index / Math.max(visibleData.length - 1, 1) * plotWidth;
@@ -170,6 +175,74 @@
       if (segment.length && point.index !== segment[segment.length - 1].index + 1) flushSegment();
       segment.push(point);
       if (index === points.length - 1) flushSegment();
+    });
+
+    const statLines = [
+      { label: "P5", value: statistics.p5, color: "#ffae83", dash: "2 4" },
+      { label: "P20", value: statistics.p20, color: "#ffd27b", dash: "6 3" },
+      { label: "Median", value: statistics.median, color: "#f39cd6", dash: "8 3" },
+      { label: "Mean", value: statistics.mean, color: "#fff07a", dash: "" },
+      { label: "P80", value: statistics.p80, color: "#79d8f6", dash: "6 3" },
+      { label: "P95", value: statistics.p95, color: "#b9a2ff", dash: "2 4" }
+    ].filter((line) => Number.isFinite(line.value))
+      .map((line) => ({ ...line, lineY: y(line.value) }))
+      .sort((a, b) => a.lineY - b.lineY);
+    const legend = document.getElementById("stat-legend");
+    legend.replaceChildren();
+    statLines.forEach((line) => {
+      const item = document.createElement("span");
+      item.className = "stat-legend-item";
+      item.setAttribute("role", "listitem");
+      const swatch = document.createElement("span");
+      swatch.className = "stat-legend-swatch";
+      swatch.style.backgroundColor = line.color;
+      item.append(swatch, document.createTextNode(`${line.label} ${line.value.toFixed(1)}`));
+      legend.append(item);
+    });
+    const labelGap = 18;
+    const labelTop = margin.top + 8;
+    const labelBottom = chartHeight - margin.bottom - 8;
+    statLines.forEach((line, index) => {
+      line.labelY = Math.max(line.lineY, index ? statLines[index - 1].labelY + labelGap : labelTop);
+    });
+    for (let index = statLines.length - 2; index >= 0; index -= 1) {
+      statLines[index].labelY = Math.min(statLines[index].labelY, statLines[index + 1].labelY - labelGap);
+    }
+    if (statLines.length && statLines[statLines.length - 1].labelY > labelBottom) {
+      const offset = statLines[statLines.length - 1].labelY - labelBottom;
+      statLines.forEach((line) => { line.labelY -= offset; });
+    }
+    if (statLines.length && statLines[0].labelY < labelTop) {
+      const offset = labelTop - statLines[0].labelY;
+      statLines.forEach((line) => { line.labelY += offset; });
+    }
+    const statLineEnd = chartWidth - margin.right - 5;
+    statLines.forEach((line) => {
+      chart.append(element("line", {
+        x1: margin.left,
+        x2: statLineEnd,
+        y1: line.lineY,
+        y2: line.lineY,
+        class: "stat-reference",
+        stroke: line.color,
+        "stroke-dasharray": line.dash
+      }));
+      if (Math.abs(line.labelY - line.lineY) > 2) {
+        chart.append(element("line", {
+          x1: statLineEnd,
+          x2: statLineEnd + 5,
+          y1: line.lineY,
+          y2: line.labelY,
+          class: "stat-leader",
+          stroke: line.color
+        }));
+      }
+      chart.append(element("text", {
+        x: statLineEnd + 9,
+        y: line.labelY + 3,
+        class: "stat-label",
+        fill: line.color
+      }, `${line.label} ${line.value.toFixed(1)}`));
     });
 
     const labelIndexes = new Set([0, Math.floor((visibleData.length - 1) / 2), visibleData.length - 1]);

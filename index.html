@@ -51,9 +51,10 @@
             </div>
 
             <div class="chart-wrap">
-              <svg id="flow-chart" viewBox="0 0 1100 430" role="img" aria-label="Daily discharge chart. The green band marks the 60 to 150 cubic metres per second surfable range."></svg>
+              <svg id="flow-chart" viewBox="0 0 1100 430" role="img" aria-label="Daily discharge chart. The green band marks the 60 to 150 cubic metres per second surfable range. Horizontal lines mark the selected-period mean, median, and percentiles."></svg>
               <div id="chart-tooltip" class="chart-tooltip" aria-live="polite" hidden></div>
             </div>
+            <div id="stat-legend" class="stat-legend" role="list" aria-label="Period reference values"></div>
             <div class="chart-footer">
               <span>FLOW RATE <b>m³/s</b></span>
               <span>DAILY MEAN · LOCAL TIME (CET/CEST)</span>
@@ -80,18 +81,6 @@
               <strong id="period-high">—</strong>
               <span class="summary-context">m³/s daily mean · <span id="period-high-date">—</span></span>
             </section>
-            <details class="summary-card period-stats" open>
-              <summary class="summary-label">PERIOD STATISTICS</summary>
-              <p class="stats-caption">Valid daily means · m³/s · interpolated percentiles</p>
-              <dl class="stats-grid">
-                <div><dt>Mean</dt><dd id="period-mean">—</dd></div>
-                <div><dt>Median</dt><dd id="period-median">—</dd></div>
-                <div><dt>5th percentile</dt><dd id="period-p5">—</dd></div>
-                <div><dt>20th percentile</dt><dd id="period-p20">—</dd></div>
-                <div><dt>80th percentile</dt><dd id="period-p80">—</dd></div>
-                <div><dt>95th percentile</dt><dd id="period-p95">—</dd></div>
-              </dl>
-            </details>
           </aside>
         </div>
 

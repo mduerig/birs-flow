@@ -2,7 +2,7 @@
 
 A static, English-language discharge dashboard for the Birs at Münchenstein, Hofmatt (FOEN station 2106). The highlighted surfable flow window is **60–150 m³/s**. The chart and summary use daily mean discharge only; no water-level or temperature data is included.
 
-The period statistics in the sidebar recalculate with the selected chart range. Percentiles use linear interpolation across valid daily means.
+The chart overlays the selected period's mean, median, and 5th/20th/80th/95th percentiles as labeled horizontal lines. Percentiles use linear interpolation across valid daily means.
 
 ## Run locally
 
