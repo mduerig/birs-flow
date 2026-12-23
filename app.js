@@ -66,12 +66,26 @@
   function renderSummary() {
     const latest = data[data.length - 1];
     const validValues = visibleData.filter((entry) => Number.isFinite(entry.value));
+    const sortedValues = validValues.map((entry) => entry.value).sort((a, b) => a - b);
     const surfable = validValues.filter((entry) => entry.value >= MIN_SURFABLE && entry.value <= MAX_SURFABLE).length;
     const highEntry = validValues.reduce(
       (maximum, entry) => !maximum || entry.value > maximum.value ? entry : maximum,
       null
     );
     const isInRange = latest.value >= MIN_SURFABLE && latest.value <= MAX_SURFABLE;
+    const percentile = (fraction) => {
+      if (!sortedValues.length) return null;
+      const position = (sortedValues.length - 1) * fraction;
+      const lower = Math.floor(position);
+      const upper = Math.ceil(position);
+      return sortedValues[lower] + (sortedValues[upper] - sortedValues[lower]) * (position - lower);
+    };
+    const mean = sortedValues.length
+      ? sortedValues.reduce((total, value) => total + value, 0) / sortedValues.length
+      : null;
+    const setStatistic = (id, value) => {
+      document.getElementById(id).textContent = Number.isFinite(value) ? value.toFixed(1) : "—";
+    };
 
     document.getElementById("latest-flow").textContent = Number.isFinite(latest.value) ? latest.value.toFixed(1) : "—";
     document.getElementById("latest-context").textContent =
@@ -82,6 +96,12 @@
       ? formatDate(highEntry.date, { day: "numeric", month: "short", year: "numeric" })
       : "No data";
     document.getElementById("surfable-period").textContent = `days in selected period · ${validValues.length.toLocaleString("en-GB")} total`;
+    setStatistic("period-mean", mean);
+    setStatistic("period-median", percentile(0.5));
+    setStatistic("period-p5", percentile(0.05));
+    setStatistic("period-p20", percentile(0.2));
+    setStatistic("period-p80", percentile(0.8));
+    setStatistic("period-p95", percentile(0.95));
   }
 
   function renderChart() {
