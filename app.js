@@ -13,6 +13,7 @@
   const plotWidth = chartWidth - margin.left - margin.right;
   const plotHeight = chartHeight - margin.top - margin.bottom;
   let visibleData = [];
+  let activeRange = "all";
 
   function formatDate(dateString, options) {
     return new Intl.DateTimeFormat("en-GB", options).format(new Date(`${dateString}T12:00:00`));
@@ -25,24 +26,41 @@
     return node;
   }
 
-  function setRange(range) {
-    const latest = new Date(`${data[data.length - 1].date}T12:00:00`);
-    const start = new Date(latest);
-    if (range !== "all") start.setFullYear(start.getFullYear() - Number(range));
-    const startDate = range === "all" ? data[0].date : start.toISOString().slice(0, 10);
-    visibleData = data.filter((entry) => entry.date >= startDate);
-
+  function updateView() {
     document.querySelectorAll("[data-range]").forEach((button) => {
-      const selected = button.dataset.range === range;
+      const selected = button.dataset.range === activeRange;
       button.classList.toggle("selected", selected);
       button.setAttribute("aria-pressed", String(selected));
     });
 
     renderChart();
     renderSummary();
+    const dateFormat = { day: "numeric", month: "short", year: "numeric" };
     document.getElementById("chart-date-range").textContent =
-      `${formatDate(visibleData[0].date, { month: "short", year: "numeric" })} — ${formatDate(visibleData[visibleData.length - 1].date, { month: "short", year: "numeric" })}`;
+      `${formatDate(visibleData[0].date, dateFormat)} — ${formatDate(visibleData[visibleData.length - 1].date, dateFormat)}`;
     tooltip.hidden = true;
+  }
+
+  function setRange(range) {
+    const latest = new Date(`${data[data.length - 1].date}T12:00:00`);
+    const start = new Date(latest);
+    if (range !== "all") start.setFullYear(start.getFullYear() - Number(range));
+    const startDate = range === "all" ? data[0].date : start.toISOString().slice(0, 10);
+    visibleData = data.filter((entry) => entry.date >= startDate);
+    activeRange = range;
+    updateView();
+  }
+
+  function setCustomRange(startIndex, endIndex) {
+    const first = Math.min(startIndex, endIndex);
+    const last = Math.max(startIndex, endIndex);
+    if (last - first < 1) return;
+
+    const startDate = visibleData[first].date;
+    const endDate = visibleData[last].date;
+    visibleData = data.filter((entry) => entry.date >= startDate && entry.date <= endDate);
+    activeRange = null;
+    updateView();
   }
 
   function renderSummary() {
@@ -139,6 +157,13 @@
       }, label));
     });
 
+    const brush = element("rect", {
+      y: margin.top,
+      width: 0,
+      height: plotHeight,
+      class: "chart-brush-selection",
+      visibility: "hidden"
+    });
     const cursor = element("line", { y1: margin.top, y2: chartHeight - margin.bottom, class: "chart-cursor", visibility: "hidden" });
     const point = element("circle", { r: 4, class: "chart-point", visibility: "hidden" });
     const hitarea = element("rect", {
@@ -149,12 +174,21 @@
       class: "chart-hitarea",
       "aria-label": "Hover over the chart to inspect daily flow values"
     });
-    chart.append(cursor, point, hitarea);
+    chart.append(brush, cursor, point, hitarea);
 
-    const inspect = (event) => {
+    const xFromPointer = (event) => {
       const bounds = chart.getBoundingClientRect();
-      const svgX = (event.clientX - bounds.left) / bounds.width * chartWidth;
-      const index = Math.max(0, Math.min(visibleData.length - 1, Math.round((svgX - margin.left) / plotWidth * (visibleData.length - 1))));
+      return Math.max(
+        margin.left,
+        Math.min(chartWidth - margin.right, (event.clientX - bounds.left) / bounds.width * chartWidth)
+      );
+    };
+    const indexFromX = (svgX) => Math.max(
+      0,
+      Math.min(visibleData.length - 1, Math.round((svgX - margin.left) / plotWidth * (visibleData.length - 1)))
+    );
+
+    const inspectIndex = (index) => {
       const entry = visibleData[index];
       if (entry.value === null) {
         tooltip.hidden = true;
@@ -176,11 +210,63 @@
       tooltip.style.left = `${tooltipLeft}px`;
       tooltip.style.top = `${tooltipTop}px`;
     };
-    hitarea.addEventListener("pointermove", inspect);
+
+    let dragStartX = null;
+    let dragPointerId = null;
+    let isDragging = false;
+    hitarea.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      event.preventDefault();
+      dragStartX = xFromPointer(event);
+      dragPointerId = event.pointerId;
+      isDragging = false;
+      brush.setAttribute("x", dragStartX);
+      brush.setAttribute("width", "0");
+      brush.setAttribute("visibility", "hidden");
+      hitarea.setPointerCapture(event.pointerId);
+    });
+    hitarea.addEventListener("pointermove", (event) => {
+      if (dragStartX !== null && event.pointerId === dragPointerId) {
+        const currentX = xFromPointer(event);
+        if (Math.abs(currentX - dragStartX) > 6) {
+          isDragging = true;
+          brush.setAttribute("x", Math.min(currentX, dragStartX));
+          brush.setAttribute("width", Math.abs(currentX - dragStartX));
+          brush.setAttribute("visibility", "visible");
+          tooltip.hidden = true;
+        }
+        return;
+      }
+      inspectIndex(indexFromX(xFromPointer(event)));
+    });
+    hitarea.addEventListener("pointerup", (event) => {
+      if (dragStartX === null || event.pointerId !== dragPointerId) return;
+      const endX = xFromPointer(event);
+      const shouldZoom = isDragging;
+      const startIndex = indexFromX(dragStartX);
+      const endIndex = indexFromX(endX);
+      dragStartX = null;
+      dragPointerId = null;
+      isDragging = false;
+      brush.setAttribute("visibility", "hidden");
+      if (shouldZoom) setCustomRange(startIndex, endIndex);
+    });
+    hitarea.addEventListener("pointercancel", () => {
+      dragStartX = null;
+      dragPointerId = null;
+      isDragging = false;
+      brush.setAttribute("visibility", "hidden");
+    });
     hitarea.addEventListener("pointerleave", () => {
-      cursor.setAttribute("visibility", "hidden");
-      point.setAttribute("visibility", "hidden");
-      tooltip.hidden = true;
+      if (dragStartX === null) {
+        cursor.setAttribute("visibility", "hidden");
+        point.setAttribute("visibility", "hidden");
+        tooltip.hidden = true;
+      }
+    });
+    hitarea.addEventListener("dblclick", (event) => {
+      event.preventDefault();
+      setRange("all");
     });
   }
 

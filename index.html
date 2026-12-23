@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#071b26">
-    <meta name="description" content="Daily discharge history for the Birs at Münchenstein, with the 60–150 m³/s surfable flow range highlighted.">
-    <title>Birs Flow | Münchenstein</title>
+    <meta name="description" content="Daily discharge history for the Birs at Redingbrücke Birsfelden, with the 60–150 m³/s surfable flow range highlighted.">
+    <title>Birs Flow | Redingbrücke Birsfelden</title>
     <link rel="stylesheet" href="styles.css">
     <script src="flow-data.js"></script>
     <script src="app.js" defer></script>
@@ -24,70 +24,68 @@
 
       <main>
         <section class="intro">
-          <p class="eyebrow"><span class="eyebrow-line"></span> RIVER CONDITIONS · SWITZERLAND</p>
-          <div class="intro-row">
-            <div>
-              <h1>Find your <span>flow.</span></h1>
-              <p class="intro-copy">Daily discharge on the Birs, with your surfable range in focus.</p>
-            </div>
-            <div class="range-badge">
-              <span class="range-label">SURFABLE FLOW</span>
-              <strong>60 <i>—</i> 150</strong>
-              <span class="range-unit">m³/s</span>
-            </div>
-          </div>
+          <p class="eyebrow"><span class="eyebrow-line"></span> RIVER CONDITIONS · BASEL</p>
+          <h1>Find your <span>flow.</span></h1>
+          <p class="intro-copy">Daily discharge <a href="https://www.hydrodaten.admin.ch/en/seen-und-fluesse/stations/2106" target="_blank" rel="noopener noreferrer">Birs @ Redingbrücke Birsfelden</a></p>
         </section>
 
-        <section class="flow-summary" aria-label="Flow summary">
-          <div class="current-reading">
-            <div class="summary-label">LATEST DAILY MEAN <span class="live-dot"></span></div>
-            <div class="reading-line"><strong id="latest-flow">—</strong><span>m³/s</span></div>
-            <p id="latest-context" class="summary-context">Loading flow data…</p>
-          </div>
-          <div class="summary-stat">
-            <span class="summary-label">IN SURFABLE RANGE</span>
-            <strong id="surfable-days">—</strong>
-            <span id="surfable-period" class="summary-context">days in selected period</span>
-          </div>
-          <div class="summary-stat">
-            <span class="summary-label">PERIOD HIGH</span>
-            <strong id="period-high">—</strong>
-            <span class="summary-context">m³/s daily mean</span>
-          </div>
-        </section>
-
-        <section class="chart-panel" aria-labelledby="chart-heading">
-          <div class="chart-heading">
-            <div>
-              <p class="eyebrow">DISCHARGE HISTORY</p>
-              <h2 id="chart-heading">Daily flow</h2>
+        <div class="dashboard-layout">
+          <section class="chart-panel" aria-labelledby="chart-heading">
+            <div class="chart-heading">
+              <div>
+                <p class="eyebrow">DISCHARGE HISTORY</p>
+                <h2 id="chart-heading">Daily flow</h2>
+              </div>
+              <div class="range-controls" role="group" aria-label="Chart time range">
+                <button type="button" data-range="1" aria-pressed="false">1Y</button>
+                <button type="button" data-range="5" aria-pressed="false">5Y</button>
+                <button type="button" data-range="all" class="selected" aria-pressed="true">ALL</button>
+              </div>
             </div>
-            <div class="range-controls" role="group" aria-label="Chart time range">
-              <button type="button" data-range="1">1Y</button>
-              <button type="button" data-range="5">5Y</button>
-              <button type="button" data-range="all" class="selected" aria-pressed="true">ALL</button>
+
+            <div class="chart-meta">
+              <span><span class="legend-line"></span> Daily discharge</span>
+              <span><span class="legend-range"></span> Surfable range</span>
+              <span class="interaction-hint">Drag to zoom · double-click to reset</span>
+              <span id="chart-date-range" class="date-range"></span>
             </div>
-          </div>
 
-          <div class="chart-meta">
-            <span><span class="legend-line"></span> Daily discharge</span>
-            <span><span class="legend-range"></span> Surfable range</span>
-            <span id="chart-date-range" class="date-range"></span>
-          </div>
+            <div class="chart-wrap">
+              <svg id="flow-chart" viewBox="0 0 1100 430" role="img" aria-label="Daily discharge chart. The green band marks the 60 to 150 cubic metres per second surfable range."></svg>
+              <div id="chart-tooltip" class="chart-tooltip" aria-live="polite" hidden></div>
+            </div>
+            <div class="chart-footer">
+              <span>FLOW RATE <b>m³/s</b></span>
+              <span>DAILY MEAN · LOCAL TIME (CET/CEST)</span>
+            </div>
+          </section>
 
-          <div class="chart-wrap">
-            <svg id="flow-chart" viewBox="0 0 1100 430" role="img" aria-label="Daily discharge chart. The green band marks the 60 to 150 cubic metres per second surfable range."></svg>
-            <div id="chart-tooltip" class="chart-tooltip" aria-live="polite" hidden></div>
-          </div>
-          <div class="chart-footer">
-            <span>FLOW RATE <b>m³/s</b></span>
-            <span>DAILY MEAN · LOCAL TIME (CET/CEST)</span>
-          </div>
-        </section>
+          <aside class="flow-sidebar" aria-label="Flow summary">
+            <section class="summary-card">
+              <span class="summary-label">SURFABLE WINDOW</span>
+              <div class="range-value"><strong>60 <i>—</i> 150</strong><span>m³/s</span></div>
+            </section>
+            <section class="summary-card">
+              <span class="summary-label">LATEST DAILY MEAN <span class="live-dot"></span></span>
+              <div class="reading-line"><strong id="latest-flow">—</strong><span>m³/s</span></div>
+              <p id="latest-context" class="summary-context">Loading flow data…</p>
+            </section>
+            <section class="summary-card">
+              <span class="summary-label">IN SURFABLE RANGE</span>
+              <strong id="surfable-days">—</strong>
+              <span id="surfable-period" class="summary-context">days in selected period</span>
+            </section>
+            <section class="summary-card">
+              <span class="summary-label">PERIOD HIGH</span>
+              <strong id="period-high">—</strong>
+              <span class="summary-context">m³/s daily mean</span>
+            </section>
+          </aside>
+        </div>
 
         <footer class="page-footer">
           <span>FLOW DATA <span id="data-updated">—</span></span>
-          <span>Source: <a href="https://www.hydrodaten.admin.ch/en/seen-und-fluesse/stations/2106" target="_blank" rel="noopener noreferrer">FOEN · Hydrological data and forecasts</a></span>
+          <span>FOEN DAILY DISCHARGE DATA</span>
           <span>Made for the river, not the forecast.</span>
         </footer>
         <p id="data-error" class="data-error" role="alert" hidden></p>
