@@ -67,14 +67,20 @@
     const latest = data[data.length - 1];
     const validValues = visibleData.filter((entry) => Number.isFinite(entry.value));
     const surfable = validValues.filter((entry) => entry.value >= MIN_SURFABLE && entry.value <= MAX_SURFABLE).length;
-    const high = validValues.reduce((maximum, entry) => Math.max(maximum, entry.value), 0);
+    const highEntry = validValues.reduce(
+      (maximum, entry) => !maximum || entry.value > maximum.value ? entry : maximum,
+      null
+    );
     const isInRange = latest.value >= MIN_SURFABLE && latest.value <= MAX_SURFABLE;
 
     document.getElementById("latest-flow").textContent = Number.isFinite(latest.value) ? latest.value.toFixed(1) : "—";
     document.getElementById("latest-context").textContent =
       `${formatDate(latest.date, { day: "numeric", month: "short", year: "numeric" })} · ${isInRange ? "within surfable range" : latest.value < MIN_SURFABLE ? "below surfable range" : "above surfable range"}`;
     document.getElementById("surfable-days").textContent = surfable.toLocaleString("en-GB");
-    document.getElementById("period-high").textContent = high ? high.toFixed(1) : "—";
+    document.getElementById("period-high").textContent = highEntry ? highEntry.value.toFixed(1) : "—";
+    document.getElementById("period-high-date").textContent = highEntry
+      ? formatDate(highEntry.date, { day: "numeric", month: "short", year: "numeric" })
+      : "No data";
     document.getElementById("surfable-period").textContent = `days in selected period · ${validValues.length.toLocaleString("en-GB")} total`;
   }
 
