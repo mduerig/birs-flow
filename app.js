@@ -1,0 +1,198 @@
+(function () {
+  "use strict";
+
+  const MIN_SURFABLE = 60;
+  const MAX_SURFABLE = 150;
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const chart = document.getElementById("flow-chart");
+  const tooltip = document.getElementById("chart-tooltip");
+  const data = window.FLOW_DATA;
+  const margin = { top: 16, right: 22, bottom: 40, left: 54 };
+  const chartWidth = 1100;
+  const chartHeight = 430;
+  const plotWidth = chartWidth - margin.left - margin.right;
+  const plotHeight = chartHeight - margin.top - margin.bottom;
+  let visibleData = [];
+
+  function formatDate(dateString, options) {
+    return new Intl.DateTimeFormat("en-GB", options).format(new Date(`${dateString}T12:00:00`));
+  }
+
+  function element(name, attributes, text) {
+    const node = document.createElementNS(SVG_NS, name);
+    Object.entries(attributes || {}).forEach(([key, value]) => node.setAttribute(key, value));
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function setRange(range) {
+    const latest = new Date(`${data[data.length - 1].date}T12:00:00`);
+    const start = new Date(latest);
+    if (range !== "all") start.setFullYear(start.getFullYear() - Number(range));
+    const startDate = range === "all" ? data[0].date : start.toISOString().slice(0, 10);
+    visibleData = data.filter((entry) => entry.date >= startDate);
+
+    document.querySelectorAll("[data-range]").forEach((button) => {
+      const selected = button.dataset.range === range;
+      button.classList.toggle("selected", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+
+    renderChart();
+    renderSummary();
+    document.getElementById("chart-date-range").textContent =
+      `${formatDate(visibleData[0].date, { month: "short", year: "numeric" })} — ${formatDate(visibleData[visibleData.length - 1].date, { month: "short", year: "numeric" })}`;
+    tooltip.hidden = true;
+  }
+
+  function renderSummary() {
+    const latest = data[data.length - 1];
+    const validValues = visibleData.filter((entry) => Number.isFinite(entry.value));
+    const surfable = validValues.filter((entry) => entry.value >= MIN_SURFABLE && entry.value <= MAX_SURFABLE).length;
+    const high = validValues.reduce((maximum, entry) => Math.max(maximum, entry.value), 0);
+    const isInRange = latest.value >= MIN_SURFABLE && latest.value <= MAX_SURFABLE;
+
+    document.getElementById("latest-flow").textContent = Number.isFinite(latest.value) ? latest.value.toFixed(1) : "—";
+    document.getElementById("latest-context").textContent =
+      `${formatDate(latest.date, { day: "numeric", month: "short", year: "numeric" })} · ${isInRange ? "within surfable range" : latest.value < MIN_SURFABLE ? "below surfable range" : "above surfable range"}`;
+    document.getElementById("surfable-days").textContent = surfable.toLocaleString("en-GB");
+    document.getElementById("period-high").textContent = high ? high.toFixed(1) : "—";
+    document.getElementById("surfable-period").textContent = `days in selected period · ${validValues.length.toLocaleString("en-GB")} total`;
+  }
+
+  function renderChart() {
+    chart.replaceChildren();
+    if (!visibleData.length) return;
+
+    const values = visibleData.map((entry) => entry.value).filter(Number.isFinite);
+    const maximum = Math.max(175, Math.ceil(Math.max(...values) / 50) * 50);
+    const y = (value) => margin.top + (maximum - value) / maximum * plotHeight;
+    const x = (index) => margin.left + index / Math.max(visibleData.length - 1, 1) * plotWidth;
+    const inRange = (entry) => entry.value !== null && entry.value >= MIN_SURFABLE && entry.value <= MAX_SURFABLE;
+
+    const band = element("rect", {
+      x: margin.left,
+      y: y(MAX_SURFABLE),
+      width: plotWidth,
+      height: y(MIN_SURFABLE) - y(MAX_SURFABLE),
+      fill: "rgba(155, 217, 132, 0.11)"
+    });
+    chart.append(band);
+
+    const tickValues = new Set([0, MIN_SURFABLE, MAX_SURFABLE, maximum]);
+    for (let tick = 50; tick < maximum; tick += 50) tickValues.add(tick);
+    [...tickValues].sort((a, b) => a - b).forEach((tick) => {
+      const threshold = tick === MIN_SURFABLE || tick === MAX_SURFABLE;
+      chart.append(element("line", {
+        x1: margin.left,
+        x2: chartWidth - margin.right,
+        y1: y(tick),
+        y2: y(tick),
+        class: "grid-line",
+        stroke: threshold ? "rgba(155, 217, 132, 0.38)" : undefined
+      }));
+      chart.append(element("text", {
+        x: margin.left - 10,
+        y: y(tick) + 3,
+        "text-anchor": "end",
+        class: threshold ? "threshold-label" : "axis-label"
+      }, String(tick)));
+    });
+
+    const pathFor = (entries) => entries.map((entry, index) =>
+      `${index === 0 ? "M" : "L"}${x(entry.index).toFixed(2)},${y(entry.value).toFixed(2)}`
+    ).join(" ");
+    const points = visibleData.map((entry, index) => ({ ...entry, index, command: index === 0 || visibleData[index - 1].value === null ? "M" : "L" }));
+    let flowPath = "";
+    points.forEach((point) => {
+      if (point.value === null) {
+        flowPath += " ";
+      } else {
+        flowPath += `${point.command}${x(point.index).toFixed(2)},${y(point.value).toFixed(2)} `;
+      }
+    });
+    chart.append(element("path", { d: flowPath, class: "flow-path" }));
+
+    let segment = [];
+    const flushSegment = () => {
+      if (segment.length > 1) chart.append(element("path", { d: pathFor(segment), class: "surfable-path" }));
+      segment = [];
+    };
+    points.forEach((point, index) => {
+      if (!inRange(point)) {
+        flushSegment();
+        return;
+      }
+      if (segment.length && point.index !== segment[segment.length - 1].index + 1) flushSegment();
+      segment.push(point);
+      if (index === points.length - 1) flushSegment();
+    });
+
+    const labelIndexes = new Set([0, Math.floor((visibleData.length - 1) / 2), visibleData.length - 1]);
+    [...labelIndexes].forEach((index) => {
+      const label = formatDate(visibleData[index].date, { month: "short", year: "numeric" });
+      chart.append(element("text", {
+        x: x(index),
+        y: chartHeight - 12,
+        "text-anchor": index === 0 ? "start" : index === visibleData.length - 1 ? "end" : "middle",
+        class: "axis-label"
+      }, label));
+    });
+
+    const cursor = element("line", { y1: margin.top, y2: chartHeight - margin.bottom, class: "chart-cursor", visibility: "hidden" });
+    const point = element("circle", { r: 4, class: "chart-point", visibility: "hidden" });
+    const hitarea = element("rect", {
+      x: margin.left,
+      y: margin.top,
+      width: plotWidth,
+      height: plotHeight,
+      class: "chart-hitarea",
+      "aria-label": "Hover over the chart to inspect daily flow values"
+    });
+    chart.append(cursor, point, hitarea);
+
+    const inspect = (event) => {
+      const bounds = chart.getBoundingClientRect();
+      const svgX = (event.clientX - bounds.left) / bounds.width * chartWidth;
+      const index = Math.max(0, Math.min(visibleData.length - 1, Math.round((svgX - margin.left) / plotWidth * (visibleData.length - 1))));
+      const entry = visibleData[index];
+      if (entry.value === null) {
+        tooltip.hidden = true;
+        return;
+      }
+      const pointX = x(index);
+      const pointY = y(entry.value);
+      cursor.setAttribute("x1", pointX);
+      cursor.setAttribute("x2", pointX);
+      cursor.setAttribute("visibility", "visible");
+      point.setAttribute("cx", pointX);
+      point.setAttribute("cy", pointY);
+      point.setAttribute("visibility", "visible");
+      tooltip.innerHTML = `<strong>${entry.value.toFixed(1)} m³/s</strong><span>${formatDate(entry.date, { day: "numeric", month: "short", year: "numeric" })} daily mean</span>`;
+      tooltip.hidden = false;
+      const chartRect = chart.getBoundingClientRect();
+      const tooltipLeft = (pointX / chartWidth) * chartRect.width;
+      const tooltipTop = (pointY / chartHeight) * chartRect.height;
+      tooltip.style.left = `${tooltipLeft}px`;
+      tooltip.style.top = `${tooltipTop}px`;
+    };
+    hitarea.addEventListener("pointermove", inspect);
+    hitarea.addEventListener("pointerleave", () => {
+      cursor.setAttribute("visibility", "hidden");
+      point.setAttribute("visibility", "hidden");
+      tooltip.hidden = true;
+    });
+  }
+
+  if (!Array.isArray(data) || data.length === 0) {
+    document.getElementById("data-error").textContent = "The discharge history is unavailable. Please try again after the bundled data has been generated.";
+    document.getElementById("data-error").hidden = false;
+    return;
+  }
+
+  document.getElementById("data-updated").textContent = window.FLOW_META.generatedAt;
+  document.querySelectorAll("[data-range]").forEach((button) => {
+    button.addEventListener("click", () => setRange(button.dataset.range));
+  });
+  setRange("all");
+})();

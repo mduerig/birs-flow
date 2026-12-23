@@ -1,0 +1,31 @@
+# Birs Flow
+
+A static, English-language discharge dashboard for the Birs at Münchenstein, Hofmatt (FOEN station 2106). The highlighted surfable flow window is **60–150 m³/s**. The chart and summary use daily mean discharge only; no water-level or temperature data is included.
+
+## Run locally
+
+Open `index.html` in a browser, or serve this directory with any static file server, for example:
+
+```sh
+python3 -m http.server 8000
+```
+
+Then visit `http://localhost:8000`.
+
+The refresh script requires Python 3.10 or later and uses only the standard library.
+
+## Refresh the bundled data
+
+The committed `flow-data.js` file contains the flow history so the page runs as a static site without a runtime API request or backend. To refresh it from the FOEN chart feed:
+
+```sh
+python3 scripts/update_data.py
+```
+
+Review the updated `flow-data.js`, then commit and push it with the page. GitHub Pages can serve the files directly from the repository root. The refresh script is kept separate and dependency-free so a future GitHub Actions workflow can run the same command; no workflow automation is configured.
+
+FOEN's annual comparison feed provides 365 daily values per year. The bundle maps those calendar-day values onto their year and leaves 29 February empty in leap years. The current year's series includes values only through the latest daily mean available in the feed.
+
+## Data source
+
+[FOEN Hydrological data and forecasts — Birs, Münchenstein, Hofmatt (station 2106)](https://www.hydrodaten.admin.ch/en/seen-und-fluesse/stations/2106)

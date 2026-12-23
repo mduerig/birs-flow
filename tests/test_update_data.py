@@ -1,0 +1,48 @@
+import unittest
+from datetime import date
+from unittest.mock import patch
+
+from scripts.update_data import build_records, fetch_year
+
+
+class UpdateDataTests(unittest.TestCase):
+    def test_build_records_adds_missing_leap_day_and_stops_at_today(self):
+        with patch("scripts.update_data.FIRST_YEAR", 2012), patch("scripts.update_data.fetch_year") as fetch:
+            fetch.return_value = (["01-01", "01-02", "03-01"], [1, 2, 3])
+            records = build_records(date(2012, 3, 1))
+
+        self.assertEqual(len(records), 61)
+        self.assertEqual(records[0], {"date": "2012-01-01", "value": 1})
+        self.assertEqual(records[58], {"date": "2012-02-28", "value": None})
+        self.assertEqual(records[59], {"date": "2012-02-29", "value": None})
+        self.assertEqual(records[60], {"date": "2012-03-01", "value": 3})
+
+    def test_fetch_year_requires_the_requested_annual_trace(self):
+        payload = {
+            "plot": {
+                "data": [
+                    {"name": "2010", "x": ["2026-01-01"], "y": [2.5]},
+                ]
+            }
+        }
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                import json
+                return json.dumps(payload).encode()
+
+        with patch("scripts.update_data.urllib.request.urlopen", return_value=Response()):
+            days, values = fetch_year(2010)
+
+        self.assertEqual(days, ["01-01"])
+        self.assertEqual(values, [2.5])
+
+
+if __name__ == "__main__":
+    unittest.main()
