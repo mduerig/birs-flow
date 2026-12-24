@@ -14,6 +14,7 @@
   const plotHeight = chartHeight - margin.top - margin.bottom;
   let visibleData = [];
   let activeRange = "all";
+  let pendingWheelPan = 0;
 
   function formatDate(dateString, options) {
     return new Intl.DateTimeFormat("en-GB", options).format(new Date(`${dateString}T12:00:00`));
@@ -72,6 +73,7 @@
   }
 
   function setRange(range) {
+    pendingWheelPan = 0;
     const latest = new Date(`${data[data.length - 1].date}T12:00:00`);
     const start = new Date(latest);
     if (range !== "all") start.setFullYear(start.getFullYear() - Number(range));
@@ -86,11 +88,25 @@
     const last = Math.max(startIndex, endIndex);
     if (last - first < 1) return;
 
+    pendingWheelPan = 0;
     const startDate = visibleData[first].date;
     const endDate = visibleData[last].date;
     visibleData = data.filter((entry) => entry.date >= startDate && entry.date <= endDate);
     activeRange = null;
     updateView();
+  }
+
+  function panVisibleWindow(dayOffset) {
+    const windowSize = visibleData.length;
+    const currentStart = data.findIndex((entry) => entry.date === visibleData[0].date);
+    const maximumStart = Math.max(0, data.length - windowSize);
+    const nextStart = Math.max(0, Math.min(maximumStart, currentStart + Math.trunc(dayOffset)));
+    const actualOffset = nextStart - currentStart;
+    if (!actualOffset) return 0;
+
+    visibleData = data.slice(nextStart, nextStart + windowSize);
+    updateView();
+    return actualOffset;
   }
 
   function renderSummary(statistics) {
@@ -276,12 +292,14 @@
     let dragStartX = null;
     let dragPointerId = null;
     let isDragging = false;
+    let isPanning = false;
     hitarea.addEventListener("pointerdown", (event) => {
       if (event.pointerType === "mouse" && event.button !== 0) return;
       event.preventDefault();
       dragStartX = xFromPointer(event);
       dragPointerId = event.pointerId;
       isDragging = false;
+      isPanning = event.shiftKey;
       brush.setAttribute("x", dragStartX);
       brush.setAttribute("width", "0");
       brush.setAttribute("visibility", "hidden");
@@ -290,6 +308,10 @@
     hitarea.addEventListener("pointermove", (event) => {
       if (dragStartX !== null && event.pointerId === dragPointerId) {
         const currentX = xFromPointer(event);
+        if (isPanning) {
+          tooltip.hidden = true;
+          return;
+        }
         if (Math.abs(currentX - dragStartX) > 6) {
           isDragging = true;
           brush.setAttribute("x", Math.min(currentX, dragStartX));
@@ -305,18 +327,26 @@
       if (dragStartX === null || event.pointerId !== dragPointerId) return;
       const endX = xFromPointer(event);
       const shouldZoom = isDragging;
+      const shouldPan = isPanning;
+      const dayOffset = Math.round((dragStartX - endX) / plotWidth * (visibleData.length - 1));
       const startIndex = indexFromX(dragStartX);
       const endIndex = indexFromX(endX);
       dragStartX = null;
       dragPointerId = null;
       isDragging = false;
+      isPanning = false;
       brush.setAttribute("visibility", "hidden");
-      if (shouldZoom) setCustomRange(startIndex, endIndex);
+      if (shouldPan) {
+        pendingWheelPan = 0;
+        panVisibleWindow(dayOffset);
+      }
+      else if (shouldZoom) setCustomRange(startIndex, endIndex);
     });
     hitarea.addEventListener("pointercancel", () => {
       dragStartX = null;
       dragPointerId = null;
       isDragging = false;
+      isPanning = false;
       brush.setAttribute("visibility", "hidden");
     });
     hitarea.addEventListener("pointerleave", () => {
@@ -330,6 +360,27 @@
       event.preventDefault();
       setRange("all");
     });
+    hitarea.addEventListener("wheel", (event) => {
+      const delta = event.deltaX || (event.shiftKey ? event.deltaY : 0);
+      if (!delta) return;
+
+      const bounds = chart.getBoundingClientRect();
+      const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE
+        ? 16
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? bounds.width : 1;
+      if (visibleData.length === data.length) return;
+
+      pendingWheelPan += delta * scale / bounds.width * chartWidth / plotWidth * (visibleData.length - 1);
+      const dayOffset = Math.trunc(pendingWheelPan);
+      if (!dayOffset) {
+        event.preventDefault();
+        return;
+      }
+
+      const actualOffset = panVisibleWindow(dayOffset);
+      pendingWheelPan = actualOffset === dayOffset ? pendingWheelPan - actualOffset : 0;
+      event.preventDefault();
+    }, { passive: false });
   }
 
   if (!Array.isArray(data) || data.length === 0) {

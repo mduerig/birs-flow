@@ -12,7 +12,7 @@ Open `index.html` in a browser, or serve this directory with any static file ser
 python3 -m http.server 8000
 ```
 
-Then visit `http://localhost:8000`. Drag across the chart to zoom in; double-click to return to the full history. The 1Y and 5Y buttons are quick ranges.
+Then visit `http://localhost:8000`. Drag across the chart to zoom in; Shift-drag or use horizontal scrolling over the chart to pan through time without changing the visible range. Double-click to return to the full history. The 1Y and 5Y buttons are quick ranges.
 
 The refresh script requires Python 3.10 or later and uses only the standard library.
 
