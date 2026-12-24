@@ -28,7 +28,7 @@ Review the updated `flow-data.js`, then commit and push it with the page. GitHub
 
 ## Automatic updates on GitHub Pages
 
-The `Update flow data` GitHub Actions workflow checks FOEN daily at 12:17 UTC. When the data changes, it commits the refreshed bundle to `main`; it also publishes the static site to GitHub Pages. To run it immediately, use **Actions → Update flow data → Run workflow**.
+The `Update flow data` GitHub Actions workflow publishes the static site to GitHub Pages on pushes to `main`, and checks FOEN daily at 03:17 UTC (04:17 CET / 05:17 CEST). When the data changes, it commits the refreshed bundle to `main` and publishes it as part of that run. GitHub may delay or occasionally miss scheduled runs; to run it immediately, use **Actions → Update flow data → Run workflow**.
 
 For the workflow to publish the site, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. The workflow publishes only the site files and does not expose the updater script or repository contents as website pages.
 
