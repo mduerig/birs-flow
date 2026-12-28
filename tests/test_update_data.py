@@ -2,6 +2,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.error import URLError
 from unittest.mock import patch
 
 from scripts.update_data import build_records, fetch_year, write_bundle
@@ -44,6 +45,54 @@ class UpdateDataTests(unittest.TestCase):
 
         self.assertEqual(days, ["01-01"])
         self.assertEqual(values, [2.5])
+
+    def test_fetch_year_retries_timeouts_with_backoff(self):
+        payload = {
+            "plot": {
+                "data": [
+                    {"name": "2010", "x": ["2010-01-01"], "y": [2.5]},
+                ]
+            }
+        }
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                import json
+                return json.dumps(payload).encode()
+
+        with (
+            patch(
+                "scripts.update_data.urllib.request.urlopen",
+                side_effect=[URLError(TimeoutError("timed out")), Response()],
+            ) as urlopen,
+            patch("scripts.update_data.time.sleep") as sleep,
+        ):
+            self.assertEqual(fetch_year(2010), (["01-01"], [2.5]))
+
+        self.assertEqual(urlopen.call_count, 2)
+        self.assertEqual(sleep.call_args_list[0].args, (1,))
+
+    def test_fetch_year_raises_after_retries_are_exhausted(self):
+        timeout = URLError(TimeoutError("timed out"))
+        with (
+            patch(
+                "scripts.update_data.urllib.request.urlopen",
+                side_effect=timeout,
+            ) as urlopen,
+            patch("scripts.update_data.time.sleep") as sleep,
+        ):
+            with self.assertRaises(URLError) as error:
+                fetch_year(2010)
+
+        self.assertIs(error.exception, timeout)
+        self.assertEqual(urlopen.call_count, 3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1, 2])
 
     def test_write_bundle_only_updates_generated_date_when_records_change(self):
         records = [{"date": "2024-01-01", "value": 2.5}]

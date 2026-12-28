@@ -25,6 +25,7 @@ python3 scripts/update_data.py
 ```
 
 Review the updated `flow-data.js`, then commit and push it with the page. GitHub Pages can serve the files directly from the repository root. If FOEN's readings have not changed, the script leaves the bundle untouched.
+Timed-out FOEN requests are retried up to two times with exponential backoff; other request and response errors still fail immediately.
 
 ## Automatic updates on GitHub Pages
 

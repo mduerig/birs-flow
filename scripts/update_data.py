@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import time
 import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -20,6 +21,9 @@ OUTPUT = Path(__file__).resolve().parents[1] / "flow-data.js"
 SOURCE_URL = (
     "https://www.hydrodaten.admin.ch/en/seen-und-fluesse/stations/2106"
 )
+REQUEST_TIMEOUT_SECONDS = 30
+REQUEST_ATTEMPTS = 3
+RETRY_BACKOFF_SECONDS = 1
 
 
 def fetch_year(year: int) -> tuple[list[str], list[float | None]]:
@@ -27,8 +31,22 @@ def fetch_year(year: int) -> tuple[list[str], list[float | None]]:
         ENDPOINT.format(year=year),
         headers={"User-Agent": "BirsFlowStaticDashboard/1.0"},
     )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        payload: dict[str, Any] = json.load(response)
+    for attempt in range(REQUEST_ATTEMPTS):
+        try:
+            with urllib.request.urlopen(
+                request,
+                timeout=REQUEST_TIMEOUT_SECONDS,
+            ) as response:
+                payload: dict[str, Any] = json.load(response)
+            break
+        except (TimeoutError, urllib.error.URLError) as error:
+            if isinstance(error, urllib.error.URLError) and not isinstance(
+                error.reason, TimeoutError
+            ):
+                raise
+            if attempt == REQUEST_ATTEMPTS - 1:
+                raise
+            time.sleep(RETRY_BACKOFF_SECONDS * (2 ** attempt))
 
     traces = payload.get("plot", {}).get("data", [])
     for trace in traces:
